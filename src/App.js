@@ -1,55 +1,38 @@
-// frontend/src/App.js
+// src/App.js
 
-import React, { useState, useEffect, useCallback } from 'react';
-import { add, format, parseISO, isToday } from 'date-fns'; // Biblioteca para manipular datas
+import React, { useState, useEffect } from 'react';
+import { add, isToday, parseISO } from 'date-fns'; // Biblioteca para manipular datas
 import ClientForm from './ClientForm';
 import DueClientsList from './DueClientsList';
-import './App.css'; // Supondo que você tenha um CSS básico
-
-// A URL da API vem das variáveis de ambiente (configuradas no Render)
-const API_URL = process.env.REACT_APP_API_URL;
+import './App.css';
 
 function App() {
+  // Estado para guardar TODOS os clientes
   const [allClients, setAllClients] = useState([]);
+  
+  // Estado para guardar apenas os clientes com cobrança HOJE
   const [dueClients, setDueClients] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState(null);
 
-  // Função para buscar os dados do backend
-  const fetchCobrancas = useCallback(async () => {
-    try {
-      setError(null);
-      setIsLoading(true);
-      const response = await fetch(`${API_URL}/cobrancas`);
-      if (!response.ok) {
-        throw new Error('Não foi possível buscar os dados.');
-      }
-      const data = await response.json();
-      setAllClients(data);
-    } catch (err) {
-      setError(err.message);
-      console.error("Erro ao buscar cobranças:", err);
-    } finally {
-      setIsLoading(false);
+  // 1. CARREGAR DADOS DO LOCALSTORAGE QUANDO O APP ABRE
+  useEffect(() => {
+    const clientesSalvos = localStorage.getItem('cobrancas_clientes');
+    if (clientesSalvos) {
+      setAllClients(JSON.parse(clientesSalvos));
     }
-  }, []);
+  }, []); // O array vazio [] faz isso rodar só uma vez, no início
 
-  // useEffect para buscar os dados iniciais
+  // 2. SALVAR DADOS NO LOCALSTORAGE SEMPRE QUE A LISTA MUDAR
   useEffect(() => {
-    fetchCobrancas();
-  }, [fetchCobrancas]);
-
-  // useEffect para filtrar os clientes com cobrança para hoje
-  useEffect(() => {
-    const today = new Date();
+    localStorage.setItem('cobrancas_clientes', JSON.stringify(allClients));
     
+    // Filtra os clientes com vencimento hoje sempre que a lista principal for alterada
     const clientsDueToday = allClients.filter(client => {
-      // Se todas as parcelas já foram pagas, não está mais pendente
+      // Se já pagou tudo, não está mais pendente
       if (client.parcelas_pagas >= client.total_parcelas) {
         return false;
       }
       
-      const startDate = parseISO(client.data_inicio);
+      const startDate = parseISO(client.dataInicio);
       let nextDueDate;
 
       // Calcula a próxima data de vencimento
@@ -57,7 +40,7 @@ function App() {
         nextDueDate = add(startDate, { months: client.parcelas_pagas });
       } else if (client.frequencia === 'semanal') {
         nextDueDate = add(startDate, { weeks: client.parcelas_pagas });
-      } else { // 'unica' ou outros casos
+      } else { // 'unica'
         nextDueDate = startDate;
       }
 
@@ -66,38 +49,34 @@ function App() {
     });
 
     setDueClients(clientsDueToday);
-  }, [allClients]); // Roda sempre que a lista de clientes for atualizada
 
-  // Função para adicionar um novo cliente
-  const handleAddClient = async (clientData) => {
-    try {
-      const response = await fetch(`${API_URL}/cobrancas`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(clientData),
-      });
-      if (!response.ok) throw new Error('Falha ao adicionar cliente.');
-      
-      fetchCobrancas(); // Recarrega a lista após adicionar
-    } catch (err) {
-      console.error("Erro ao adicionar cliente:", err);
-      setError('Não foi possível adicionar o cliente.');
-    }
+  }, [allClients]); // Roda sempre que 'allClients' for atualizado
+
+  // 3. FUNÇÃO PARA ADICIONAR UM NOVO CLIENTE
+  const handleAddClient = (clientData) => {
+    const newClient = {
+      ...clientData,
+      // O backend criava o 'id' e 'parcelas_pagas', agora fazemos aqui
+      id: Date.now(), // Cria um ID único baseado no tempo atual
+      nome_cliente: clientData.nome, // Garante a consistência do nome
+      parcelas_pagas: 0,
+    };
+    
+    // Adiciona o novo cliente à lista existente
+    setAllClients(prevClients => [...prevClients, newClient]);
   };
 
-  // Função para marcar uma cobrança como paga
-  const handleMarkAsPaid = async (clientId) => {
-    try {
-      const response = await fetch(`${API_URL}/cobrancas/${clientId}/pagar`, {
-        method: 'PUT',
-      });
-      if (!response.ok) throw new Error('Falha ao marcar como pago.');
+  // 4. FUNÇÃO PARA MARCAR UMA PARCELA COMO PAGA
+  const handleMarkAsPaid = (clientId) => {
+    const updatedClients = allClients.map(client => {
+      if (client.id === clientId) {
+        // Cria um novo objeto para o cliente com a parcela paga incrementada
+        return { ...client, parcelas_pagas: client.parcelas_pagas + 1 };
+      }
+      return client;
+    });
 
-      fetchCobrancas(); // Recarrega a lista após o pagamento
-    } catch (err) {
-      console.error("Erro ao marcar como pago:", err);
-      setError('Não foi possível registrar o pagamento.');
-    }
+    setAllClients(updatedClients);
   };
 
   return (
@@ -106,16 +85,19 @@ function App() {
         <h1>Gestor de Cobranças</h1>
       </header>
       
-      {error && <p className="error-message">{error}</p>}
-
-      {isLoading ? (
-        <p>Carregando cobranças...</p>
-      ) : (
-        <DueClientsList clients={dueClients} onMarkAsPaid={handleMarkAsPaid} />
-      )}
+      <DueClientsList clients={dueClients} onMarkAsPaid={handleMarkAsPaid} />
       
       <ClientForm onAddClient={handleAddClient} />
 
+      {/* Opcional: Uma lista com TODOS os clientes cadastrados */}
+      <article className="card">
+        <h3>Todos os Clientes Cadastrados</h3>
+        <ul>
+          {allClients.map(c => (
+            <li key={c.id}>{c.nome_cliente} - {c.descricao} (Pagas: {c.parcelas_pagas}/{c.total_parcelas})</li>
+          ))}
+        </ul>
+      </article>
     </main>
   );
 }
