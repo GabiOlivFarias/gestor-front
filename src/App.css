@@ -186,6 +186,16 @@ tbody tr:hover {
     background: rgba(255, 255, 255, 0.2);
     color: white;
 }
+.tag-atrasado {
+  background-color: var(--danger-color);
+  color: white;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: bold;
+  margin-left: 0.5rem;
+  vertical-align: middle;
+}
 
 @media (max-width: 768px) {
     main {

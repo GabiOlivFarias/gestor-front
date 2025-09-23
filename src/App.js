@@ -1,81 +1,90 @@
 // src/App.js
 
 import React, { useState, useEffect } from 'react';
-import { add, isToday, parseISO } from 'date-fns'; // Biblioteca para manipular datas
+import { add, isToday, isPast } from 'date-fns';
 import ClientForm from './ClientForm';
 import DueClientsList from './DueClientsList';
 import './App.css';
 
 function App() {
-  // Estado para guardar TODOS os clientes
   const [allClients, setAllClients] = useState([]);
-  
-  // Estado para guardar apenas os clientes com cobrança HOJE
   const [dueClients, setDueClients] = useState([]);
+  const [isFormVisible, setIsFormVisible] = useState(false);
 
-  // 1. CARREGAR DADOS DO LOCALSTORAGE QUANDO O APP ABRE
+  // Carrega os dados do localStorage na primeira vez que o app abre
   useEffect(() => {
     const clientesSalvos = localStorage.getItem('cobrancas_clientes');
     if (clientesSalvos) {
       setAllClients(JSON.parse(clientesSalvos));
     }
-  }, []); // O array vazio [] faz isso rodar só uma vez, no início
+  }, []);
 
-  // 2. SALVAR DADOS NO LOCALSTORAGE SEMPRE QUE A LISTA MUDAR
+  // Roda sempre que a lista de clientes é atualizada
   useEffect(() => {
+    // 1. Salva a lista completa no localStorage
     localStorage.setItem('cobrancas_clientes', JSON.stringify(allClients));
     
-    // Filtra os clientes com vencimento hoje sempre que a lista principal for alterada
-    const clientsDueToday = allClients.filter(client => {
-      // Se já pagou tudo, não está mais pendente
-      if (client.parcelas_pagas >= client.total_parcelas) {
-        return false;
-      }
-      
-      const startDate = parseISO(client.dataInicio);
-      let nextDueDate;
+    // 2. Filtra a lista para mostrar apenas cobranças pendentes (de hoje ou atrasadas)
+    const clientsDueOrOverdue = allClients
+      .filter(client => {
+        // Ignora clientes que já pagaram todas as parcelas
+        if (client.parcelas_pagas >= client.total_parcelas) {
+          return false;
+        }
+        
+        // Corrige o problema do fuso horário ao criar a data no timezone local
+        const startDate = new Date(client.dataInicio + 'T00:00:00');
+        let nextDueDate;
 
-      // Calcula a próxima data de vencimento
-      if (client.frequencia === 'mensal') {
-        nextDueDate = add(startDate, { months: client.parcelas_pagas });
-      } else if (client.frequencia === 'semanal') {
-        nextDueDate = add(startDate, { weeks: client.parcelas_pagas });
-      } else { // 'unica'
-        nextDueDate = startDate;
-      }
+        if (client.frequencia === 'mensal') {
+          nextDueDate = add(startDate, { months: client.parcelas_pagas });
+        } else if (client.frequencia === 'semanal') {
+          nextDueDate = add(startDate, { weeks: client.parcelas_pagas });
+        } else {
+          nextDueDate = startDate;
+        }
 
-      // Verifica se a data de vencimento é hoje
-      return isToday(nextDueDate);
-    });
+        // A condição principal: a data de vencimento é hoje OU já passou?
+        return isToday(nextDueDate) || isPast(nextDueDate);
+      })
+      .map(client => {
+        // Adiciona a propriedade 'isOverdue' para a estilização
+        const startDate = new Date(client.dataInicio + 'T00:00:00');
+        let nextDueDate;
+        if (client.frequencia === 'mensal') {
+          nextDueDate = add(startDate, { months: client.parcelas_pagas });
+        } else if (client.frequencia === 'semanal') {
+          nextDueDate = add(startDate, { weeks: client.parcelas_pagas });
+        } else {
+          nextDueDate = startDate;
+        }
+        
+        // Considera atrasado se a data já passou e não é hoje
+        return { ...client, isOverdue: !isToday(nextDueDate) && isPast(nextDueDate) };
+      });
 
-    setDueClients(clientsDueToday);
+    setDueClients(clientsDueOrOverdue);
 
-  }, [allClients]); // Roda sempre que 'allClients' for atualizado
+  }, [allClients]);
 
-  // 3. FUNÇÃO PARA ADICIONAR UM NOVO CLIENTE
   const handleAddClient = (clientData) => {
     const newClient = {
       ...clientData,
-      // O backend criava o 'id' e 'parcelas_pagas', agora fazemos aqui
-      id: Date.now(), // Cria um ID único baseado no tempo atual
-      nome_cliente: clientData.nome, // Garante a consistência do nome
-      parcelas_pagas: 0,
+      id: Date.now(),
+      nome_cliente: clientData.nome,
     };
     
-    // Adiciona o novo cliente à lista existente
     setAllClients(prevClients => [...prevClients, newClient]);
+    setIsFormVisible(false); // Esconde o formulário após adicionar
   };
 
-  // 4. FUNÇÃO PARA MARCAR UMA PARCELA COMO PAGA
   const handleMarkAsPaid = (clientId) => {
     const updatedClients = allClients.map(client => {
       if (client.id === clientId) {
-        // Cria um novo objeto para o cliente com a parcela paga incrementada
         return { ...client, parcelas_pagas: client.parcelas_pagas + 1 };
       }
       return client;
     });
-
     setAllClients(updatedClients);
   };
 
@@ -87,15 +96,27 @@ function App() {
       
       <DueClientsList clients={dueClients} onMarkAsPaid={handleMarkAsPaid} />
       
-      <ClientForm onAddClient={handleAddClient} />
+      <article className="card">
+        {isFormVisible ? (
+          <ClientForm 
+            onAddClient={handleAddClient} 
+            onCancel={() => setIsFormVisible(false)}
+          />
+        ) : (
+          <button onClick={() => setIsFormVisible(true)}>Adicionar Novo Serviço</button>
+        )}
+      </article>
 
-      {/* Opcional: Uma lista com TODOS os clientes cadastrados */}
       <article className="card">
         <h3>Todos os Clientes Cadastrados</h3>
         <ul>
-          {allClients.map(c => (
-            <li key={c.id}>{c.nome_cliente} - {c.descricao} (Pagas: {c.parcelas_pagas}/{c.total_parcelas})</li>
-          ))}
+          {allClients.length > 0 ? (
+            allClients.map(c => (
+              <li key={c.id}>{c.nome_cliente} - {c.descricao} (Pagas: {c.parcelas_pagas}/{c.total_parcelas})</li>
+            ))
+          ) : (
+            <p>Nenhum cliente cadastrado ainda.</p>
+          )}
         </ul>
       </article>
     </main>
