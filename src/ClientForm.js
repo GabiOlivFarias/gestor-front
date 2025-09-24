@@ -46,7 +46,7 @@ function ClientForm({ onAddClient, onCancel }) {
         </div>
         <input type="text" value={descricao} placeholder="Descrição do Serviço" id='descricao' required onChange={(e) => setDescricao(e.target.value)} />
         <div className="grid">
-          <input type="date" value={dataInicio} title="Data do 1º Vencimento" required onChange={(e) => setDataInicio(e.target.value)} />
+          <input type="date" value={dataInicio} title="Data do 1º Vencimento" placeholder="Data de vencimento" required onChange={(e) => setDataInicio(e.target.value)} />
           <input type="number" value={valor} step="0.01" placeholder="Valor da Parcela" required onChange={(e) => setValor(e.target.value)} />
         </div>
         <div className="grid">
