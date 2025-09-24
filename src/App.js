@@ -6,78 +6,76 @@ import ClientForm from './ClientForm';
 import DueClientsList from './DueClientsList';
 import './App.css';
 
+// --- FUNÇÃO HELPER PARA CALCULAR A DATA DE FORMA SEGURA ---
+const calculateNextDueDate = (client) => {
+  const [year, month, day] = client.dataInicio.split('-').map(Number);
+  const startDate = new Date(year, month - 1, day);
+
+  let nextDueDate;
+  if (client.frequencia === 'mensal') {
+    nextDueDate = add(startDate, { months: client.parcelas_pagas });
+  } else if (client.frequencia === 'semanal') {
+    nextDueDate = add(startDate, { weeks: client.parcelas_pagas });
+  } else {
+    nextDueDate = startDate;
+  }
+  return nextDueDate;
+};
+
 function App() {
   const [allClients, setAllClients] = useState([]);
   const [dueClients, setDueClients] = useState([]);
   const [isFormVisible, setIsFormVisible] = useState(false);
 
-  // Carrega os dados do localStorage na primeira vez que o app abre
+  // Carrega dados do localStorage
   useEffect(() => {
-    const clientesSalvos = localStorage.getItem('cobrancas_clientes');
-    if (clientesSalvos) {
-      setAllClients(JSON.parse(clientesSalvos));
+    try {
+      const clientesSalvos = localStorage.getItem('cobrancas_clientes');
+      if (clientesSalvos) {
+        setAllClients(JSON.parse(clientesSalvos));
+      }
+    } catch (error) {
+      console.error("Erro ao carregar dados do localStorage:", error);
+      setAllClients([]);
     }
   }, []);
 
-  // Roda sempre que a lista de clientes é atualizada
+  // Atualiza localStorage e filtra vencimentos
   useEffect(() => {
-    // 1. Salva a lista completa no localStorage
     localStorage.setItem('cobrancas_clientes', JSON.stringify(allClients));
-    
-    // 2. Filtra a lista para mostrar apenas cobranças pendentes (de hoje ou atrasadas)
-    const clientsDueOrOverdue = allClients
+
+    const clientsForList = allClients
       .filter(client => {
-        // Ignora clientes que já pagaram todas as parcelas
-        if (client.parcelas_pagas >= client.total_parcelas) {
+        if (!client.dataInicio || client.parcelas_pagas >= client.total_parcelas) {
           return false;
         }
-        
-        // Corrige o problema do fuso horário ao criar a data no timezone local
-        const startDate = new Date(client.dataInicio + 'T00:00:00');
-        let nextDueDate;
 
-        if (client.frequencia === 'mensal') {
-          nextDueDate = add(startDate, { months: client.parcelas_pagas });
-        } else if (client.frequencia === 'semanal') {
-          nextDueDate = add(startDate, { weeks: client.parcelas_pagas });
-        } else {
-          nextDueDate = startDate;
-        }
-
-        // A condição principal: a data de vencimento é hoje OU já passou?
+        const nextDueDate = calculateNextDueDate(client);
         return isToday(nextDueDate) || isPast(nextDueDate);
       })
       .map(client => {
-        // Adiciona a propriedade 'isOverdue' para a estilização
-        const startDate = new Date(client.dataInicio + 'T00:00:00');
-        let nextDueDate;
-        if (client.frequencia === 'mensal') {
-          nextDueDate = add(startDate, { months: client.parcelas_pagas });
-        } else if (client.frequencia === 'semanal') {
-          nextDueDate = add(startDate, { weeks: client.parcelas_pagas });
-        } else {
-          nextDueDate = startDate;
-        }
-        
-        // Considera atrasado se a data já passou e não é hoje
-        return { ...client, isOverdue: !isToday(nextDueDate) && isPast(nextDueDate) };
+        const nextDueDate = calculateNextDueDate(client);
+        const overdue = !isToday(nextDueDate) && isPast(nextDueDate);
+        return { ...client, isOverdue: overdue };
       });
 
-    setDueClients(clientsDueOrOverdue);
-
+    setDueClients(clientsForList);
   }, [allClients]);
 
+  // Adicionar cliente
   const handleAddClient = (clientData) => {
     const newClient = {
       ...clientData,
       id: Date.now(),
       nome_cliente: clientData.nome,
+      parcelas_pagas: 0, // 🔑 ESSA LINHA GARANTE QUE ELE ENTRE NA LISTA
     };
-    
+
     setAllClients(prevClients => [...prevClients, newClient]);
-    setIsFormVisible(false); // Esconde o formulário após adicionar
+    setIsFormVisible(false);
   };
 
+  // Marcar parcela como paga
   const handleMarkAsPaid = (clientId) => {
     const updatedClients = allClients.map(client => {
       if (client.id === clientId) {
@@ -93,9 +91,10 @@ function App() {
       <header>
         <h1>Gestor de Cobranças</h1>
       </header>
-      
+
       <DueClientsList clients={dueClients} onMarkAsPaid={handleMarkAsPaid} />
-      
+
+      {/* Lógica para mostrar o formulário ou o botão de adicionar */}
       <article className="card">
         {isFormVisible ? (
           <ClientForm 
@@ -107,12 +106,15 @@ function App() {
         )}
       </article>
 
+      {/* Lista com todos os clientes cadastrados */}
       <article className="card">
         <h3>Todos os Clientes Cadastrados</h3>
         <ul>
           {allClients.length > 0 ? (
             allClients.map(c => (
-              <li key={c.id}>{c.nome_cliente} - {c.descricao} (Pagas: {c.parcelas_pagas}/{c.total_parcelas})</li>
+              <li key={c.id}>
+                {c.nome_cliente} - {c.descricao} (Pagas: {c.parcelas_pagas}/{c.total_parcelas})
+              </li>
             ))
           ) : (
             <p>Nenhum cliente cadastrado ainda.</p>

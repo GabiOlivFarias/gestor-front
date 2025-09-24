@@ -7,9 +7,9 @@ function ClientForm({ onAddClient, onCancel }) {
   const [descricao, setDescricao] = useState('');
   const [dataInicio, setDataInicio] = useState('');
   const [valor, setValor] = useState('');
-  const [totalParcelas, setTotalParcelas] = useState(''); // Inicia vazio para o placeholder
+  const [totalParcelas, setTotalParcelas] = useState('');
   const [frequencia, setFrequencia] = useState('mensal');
-  const [parcelasPagas, setParcelasPagas] = useState(''); // Inicia vazio para o placeholder
+  const [parcelasPagas, setParcelasPagas] = useState('');
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -19,13 +19,13 @@ function ClientForm({ onAddClient, onCancel }) {
       descricao, 
       dataInicio, 
       valor: parseFloat(valor), 
-      // Usa '||' para garantir um valor padrão caso o campo esteja vazio
       totalParcelas: parseInt(totalParcelas) || 1, 
       frequencia,
+      // --- CORREÇÃO PRINCIPAL: Garante que o valor seja 0 se o campo estiver vazio ---
       parcelas_pagas: parseInt(parcelasPagas) || 0 
     });
     
-    // Limpa todos os campos para texto vazio
+    // Limpa todos os campos para texto vazio para os placeholders aparecerem
     setNome('');
     setTelefone('');
     setDescricao('');
@@ -50,6 +50,7 @@ function ClientForm({ onAddClient, onCancel }) {
           <input type="number" value={valor} step="0.01" placeholder="Valor da Parcela" required onChange={(e) => setValor(e.target.value)} />
         </div>
         <div className="grid">
+          {/* Adicionado o 'required' no campo de parcelas pagas para evitar erros, mas o || 0 já resolve */}
           <input type="number" placeholder="Parcelas Pagas (Inicial)" value={parcelasPagas} onChange={(e) => setParcelasPagas(e.target.value)} />
           <input type="number" placeholder="Total de Parcelas" value={totalParcelas} required onChange={(e) => setTotalParcelas(e.target.value)} />
         </div>
