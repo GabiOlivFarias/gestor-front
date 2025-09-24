@@ -46,7 +46,13 @@ function ClientForm({ onAddClient, onCancel }) {
         </div>
         <input type="text" value={descricao} placeholder="Descrição do Serviço" id='descricao' required onChange={(e) => setDescricao(e.target.value)} />
         <div className="grid">
-          <input type="date" value={dataInicio} title="Data do 1º Vencimento" placeholder="Data de vencimento" required onChange={(e) => setDataInicio(e.target.value)} />
+            <input type={dataInicio ? "date" : "text"} value={dataInicio} placeholder="Data do Vencimento" required
+                  onFocus={(e) => e.target.type = "date"}
+                  onBlur={(e) => {
+                    if (!e.target.value) e.target.type = "text";
+                  }}
+                  onChange={(e) => setDataInicio(e.target.value)}
+                />
           <input type="number" value={valor} step="0.01" placeholder="Valor da Parcela" required onChange={(e) => setValor(e.target.value)} />
         </div>
         <div className="grid">
